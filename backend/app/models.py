@@ -1,9 +1,7 @@
-from sqlalchemy import String, Integer, Boolean, Text, ForeignKey, DateTime, JSON
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
-from datetime import datetime, timezone
-
-class Base(DeclarativeBase):
-    pass
+from sqlalchemy import String, Integer, Boolean, Text, ForeignKey, DateTime, Date, JSON
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+from datetime import datetime, date, timezone
+from database import Base 
 
 # 1. Quản lý người dùng
 class User(Base):
@@ -71,9 +69,15 @@ class Order(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     order_code: Mapped[str] = mapped_column(String(20), unique=True, index=True)
+    
+    # Bổ sung 3 trường mới cho khớp 100% với schemas.py
+    order_date: Mapped[date] = mapped_column(Date, default=lambda: datetime.now(timezone.utc).date())
+    kiosk_id: Mapped[str] = mapped_column(String(50), nullable=True)
+    voucher_code: Mapped[str] = mapped_column(String(50), nullable=True)
+    
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=True)
     customer_name: Mapped[str] = mapped_column(String(100))
-    customer_phone: Mapped[str] = mapped_column(String(20))
+    customer_phone: Mapped[str] = mapped_column(String(20), nullable=True) # Sửa thành Nullable để khớp Schema
     order_type: Mapped[str] = mapped_column(String(20)) # 'online' | 'kiosk'
     status: Mapped[str] = mapped_column(String(50), default="pending") 
     payment_method: Mapped[str] = mapped_column(String(50)) # 'cash' | 'momo' | 'vnpay'
