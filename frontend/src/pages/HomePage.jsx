@@ -36,7 +36,12 @@ const BAKERY_PREP_OPTIONS = ["Hâm nóng giòn", "Để nguyên (không hâm)"];
 
 function ProductVisual({ product, sizePx = 165 }) {
   const [imgError, setImgError] = useState(false);
-  const imgUrl = PRODUCT_IMAGES[product.name];
+  const rawUrl = (product.image_url || "").trim();
+  const imgUrl = rawUrl || PRODUCT_IMAGES[product.name];
+
+  useEffect(() => {
+    setImgError(false);
+  }, [product.id, product.image_url, product.name]);
 
   if (imgUrl && !imgError) {
     return (
