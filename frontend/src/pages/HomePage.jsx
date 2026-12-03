@@ -32,8 +32,6 @@ const SUGAR_OPTIONS = [
   { label: "Thêm ngọt", value: 120 },
 ];
 
-const BAKERY_PREP_OPTIONS = ["Hâm nóng giòn", "Để nguyên (không hâm)"];
-
 function ProductVisual({ product, sizePx = 165 }) {
   const [imgError, setImgError] = useState(false);
   const rawUrl = (product.image_url || "").trim();
@@ -96,7 +94,6 @@ export default function HomePage() {
   const [selectedIce, setSelectedIce] = useState(100);
   const [selectedSugar, setSelectedSugar] = useState(100);
   const [selectedToppings, setSelectedToppings] = useState([]);
-  const [bakeryPrep, setBakeryPrep] = useState("Hâm nóng giòn");
   const [modalQty, setModalQty] = useState(1);
 
   // Thông tin đặt hàng
@@ -207,7 +204,6 @@ export default function HomePage() {
     setSelectedIce(100);
     setSelectedSugar(100);
     setSelectedToppings([]);
-    setBakeryPrep("Hâm nóng giòn");
     setModalQty(1);
   };
 
@@ -234,7 +230,7 @@ export default function HomePage() {
       : selectedToppings.map((t) => t.id).sort((a, b) => a - b);
 
     const key = isFood
-      ? `${selectedProduct.id}-${selectedSize.size_name}-${bakeryPrep}`
+      ? `${selectedProduct.id}-${selectedSize.size_name}`
       : `${selectedProduct.id}-${selectedSize.size_name}-${selectedIce}-${selectedSugar}-${toppingIds.join(",")}`;
 
     setCart((prev) => {
@@ -256,7 +252,7 @@ export default function HomePage() {
           sugar: isFood ? 0 : selectedSugar,
           toppings: isFood ? [] : selectedToppings,
           topping_ids: toppingIds,
-          itemNote: isFood ? bakeryPrep : null,
+          itemNote: null,
           unit_price: modalUnitPrice,
           quantity: modalQty,
         },
@@ -619,8 +615,8 @@ export default function HomePage() {
                 lineHeight: 1.5,
               }}
             >
-              Chọn size, lượng đá, độ ngọt, topping cho đồ uống hoặc yêu cầu hâm
-              nóng bánh ngọt.
+              Chọn size, lượng đá, độ ngọt, topping cho đồ uống hoặc chọn bánh
+              tươi dùng kèm.
             </p>
           </div>
           <div
@@ -938,47 +934,7 @@ export default function HomePage() {
                 {selectedProduct.description}
               </p>
 
-              {isSelectedFood ? (
-                <div>
-                  <div
-                    style={{
-                      fontSize: "13px",
-                      fontWeight: 700,
-                      marginBottom: "8px",
-                      color: "#253c32",
-                    }}
-                  >
-                    Phục vụ mang đi
-                  </div>
-                  <div
-                    style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}
-                  >
-                    {BAKERY_PREP_OPTIONS.map((opt) => {
-                      const active = bakeryPrep === opt;
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => setBakeryPrep(opt)}
-                          style={{
-                            padding: "8px 14px",
-                            borderRadius: "999px",
-                            border: active
-                              ? "1.5px solid #e57905"
-                              : "1px solid #d9ded4",
-                            background: active ? "#fff7ed" : "#fff",
-                            color: active ? "#c2410c" : "#253c32",
-                            fontSize: "13px",
-                            fontWeight: active ? 700 : 500,
-                          }}
-                        >
-                          {opt}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ) : (
+              {!isSelectedFood && (
                 <>
                   {selectedProduct.sizes?.length > 0 && (
                     <div style={{ marginBottom: "16px" }}>
@@ -1330,23 +1286,19 @@ export default function HomePage() {
                     <div>
                       <strong>{item.product_name}</strong>
                       {!item.isFood && ` (Size ${item.size})`}
-                      <div
-                        style={{
-                          color: "#7e8278",
-                          fontSize: "12px",
-                          marginTop: "2px",
-                        }}
-                      >
-                        {item.isFood ? (
-                          item.itemNote
-                        ) : (
-                          <>
-                            Đá {item.ice}% - Ngọt {item.sugar}%
-                            {item.toppings.length > 0 &&
-                              ` - Thêm ${item.toppings.map((t) => t.name).join(", ")}`}
-                          </>
-                        )}
-                      </div>
+                      {!item.isFood && (
+                        <div
+                          style={{
+                            color: "#7e8278",
+                            fontSize: "12px",
+                            marginTop: "2px",
+                          }}
+                        >
+                          Đá {item.ice}% - Ngọt {item.sugar}%
+                          {item.toppings.length > 0 &&
+                            ` - Thêm ${item.toppings.map((t) => t.name).join(", ")}`}
+                        </div>
+                      )}
                       <div
                         style={{
                           color: "#a96d48",
