@@ -144,38 +144,60 @@ export default function HomePage() {
       .catch((err) => setApiError(err.message));
   }, []);
 
-  // Đồng bộ trạng thái mới nhất khi quay lại trang khách và mở WebSocket real-time
+  // Đồng bộ trạng thái mới nhất + mở WebSocket real-time (tự nối lại khi rớt mạng)
   useEffect(() => {
     if (!activeOrder?.order_code) return;
 
-    fetch(`${API_BASE}/api/orders`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((list) => {
-        if (!Array.isArray(list)) return;
-        const fresh = list.find((o) => o.order_code === activeOrder.order_code);
-        if (fresh) {
-          updateActiveOrder(fresh);
-        } else {
-          updateActiveOrder(null);
-        }
-      })
-      .catch(() => {});
+    const code = activeOrder.order_code;
+    const date = activeOrder.order_date;
+    let ws = null;
+    let retryTimer = null;
+    let closedByUs = false;
 
-    const ws = new WebSocket(
-      `ws://localhost:8000/ws/order/${activeOrder.order_code}`,
-    );
-    ws.onmessage = (event) => {
-      try {
-        const msg = JSON.parse(event.data);
-        if (msg.order && msg.order.order_code === activeOrder.order_code) {
-          updateActiveOrder(msg.order);
-        }
-      } catch (e) {
-        console.error(e);
-      }
+    // order_code lặp lại mỗi ngày (A001...) nên phải khớp cả ngày đặt
+    const syncLatest = () => {
+      fetch(`${API_BASE}/api/orders`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((list) => {
+          if (!Array.isArray(list)) return;
+          const fresh = list.find(
+            (o) => o.order_code === code && (!date || o.order_date === date),
+          );
+          updateActiveOrder(fresh || null);
+        })
+        .catch(() => {});
     };
-    return () => ws.close();
-  }, [activeOrder?.order_code]);
+
+    const connect = () => {
+      ws = new WebSocket(`ws://localhost:8000/ws/order/${code}`);
+      ws.onopen = () => syncLatest();
+      ws.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          if (
+            msg.order &&
+            msg.order.order_code === code &&
+            (!date || msg.order.order_date === date)
+          ) {
+            updateActiveOrder(msg.order);
+          }
+        } catch (e) {
+          console.error(e);
+        }
+      };
+      ws.onclose = () => {
+        if (!closedByUs) retryTimer = setTimeout(connect, 3000);
+      };
+    };
+
+    connect();
+
+    return () => {
+      closedByUs = true;
+      clearTimeout(retryTimer);
+      if (ws) ws.close();
+    };
+  }, [activeOrder?.order_code, activeOrder?.order_date]);
 
   const activeCategory = categories.find((c) => c.id === activeCatId);
 

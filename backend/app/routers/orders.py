@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
 from sqlalchemy import func, select
@@ -11,11 +11,20 @@ from ..websocket import ws_manager
 
 router = APIRouter(tags=["Orders"])
 
+# Việt Nam UTC+7, không có giờ mùa hè -> dùng offset cố định (khỏi cần cài tzdata trên Windows)
+VN_TZ = timezone(timedelta(hours=7))
+
+
+def _today_vn():
+    return datetime.now(VN_TZ).date()
+
 
 def _generate_order_code(db: Session) -> str:
-    today = datetime.now(timezone.utc).date()
+    today = _today_vn()
     count_today = (
-        db.scalar(select(func.count(models.Order.id)).where(models.Order.order_date == today))
+        db.scalar(
+            select(func.count(models.Order.id)).where(models.Order.order_date == today)
+        )
         or 0
     )
     return f"A{count_today + 1:03d}"
@@ -50,11 +59,16 @@ async def create_order(payload: schemas.OrderCreate, db: Session = Depends(get_d
             .where(models.Product.id == item_in.product_id)
         )
         if not product:
-            raise HTTPException(status_code=404, detail=f"Không tìm thấy món ID={item_in.product_id}")
+            raise HTTPException(
+                status_code=404, detail=f"Không tìm thấy món ID={item_in.product_id}"
+            )
 
         size_obj = next((s for s in product.sizes if s.size_name == item_in.size), None)
         if not size_obj:
-            raise HTTPException(status_code=400, detail=f"Món {product.name} không có size {item_in.size}")
+            raise HTTPException(
+                status_code=400,
+                detail=f"Món {product.name} không có size {item_in.size}",
+            )
 
         toppings = []
         if item_in.customization.topping_ids:
@@ -88,7 +102,7 @@ async def create_order(payload: schemas.OrderCreate, db: Session = Depends(get_d
 
     order = models.Order(
         order_code=_generate_order_code(db),
-        order_date=datetime.now(timezone.utc).date(),
+        order_date=_today_vn(),
         user_id=None,
         customer_name=payload.customer_name,
         customer_phone=payload.customer_phone,
@@ -114,7 +128,11 @@ async def create_order(payload: schemas.OrderCreate, db: Session = Depends(get_d
         oi.order_id = order.id
         db.add(oi)
 
-    db.add(models.OrderStatusLog(order_id=order.id, status=schemas.OrderStatus.pending.value))
+    db.add(
+        models.OrderStatusLog(
+            order_id=order.id, status=schemas.OrderStatus.pending.value
+        )
+    )
     db.commit()
 
     created = db.scalar(

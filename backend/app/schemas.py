@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from enum import Enum
 from typing import Optional
 
@@ -43,6 +43,14 @@ class PaymentStatus(str, Enum):
 
 class ORMBase(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+
+
+def _as_utc(v):
+    """SQLite trả datetime 'naive' (không có múi giờ) nhưng giá trị thực là UTC.
+    Gắn tzinfo=UTC để JSON ra dạng '...Z' -> trình duyệt đổi đúng sang giờ Việt Nam."""
+    if isinstance(v, datetime) and v.tzinfo is None:
+        return v.replace(tzinfo=timezone.utc)
+    return v
 
 
 # ---------------------------------------------------------------------------
@@ -206,6 +214,11 @@ class OrderStatusLogOut(ORMBase):
     status: OrderStatus
     changed_at: datetime
 
+    @field_validator("changed_at", mode="after")
+    @classmethod
+    def _changed_at_utc(cls, v):
+        return _as_utc(v)
+
 
 class OrderOut(ORMBase):
     id: int
@@ -227,6 +240,11 @@ class OrderOut(ORMBase):
     created_at: datetime
     updated_at: datetime
     items: list[OrderItemOut] = []
+
+    @field_validator("created_at", "updated_at", "pickup_time", mode="after")
+    @classmethod
+    def _datetimes_utc(cls, v):
+        return _as_utc(v)
 
 
 class OrderDetailOut(OrderOut):

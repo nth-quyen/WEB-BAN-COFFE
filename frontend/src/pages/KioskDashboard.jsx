@@ -18,30 +18,53 @@ export default function KioskDashboard() {
   };
 
   useEffect(() => {
-    fetch(`${API_BASE}/api/orders`)
-      .then((res) => res.json())
-      .then((data) => {
-        if (Array.isArray(data)) setOrders(data);
-      })
-      .catch((err) => console.error("Lỗi tải danh sách đơn:", err));
+    let ws = null;
+    let retryTimer = null;
+    let closedByUs = false;
 
-    const ws = new WebSocket(WS_URL);
-    ws.onopen = () => setWsConnected(true);
-    ws.onclose = () => setWsConnected(false);
-    ws.onerror = () => setWsConnected(false);
-
-    ws.onmessage = (event) => {
-      try {
-        const msg = JSON.parse(event.data);
-        if (msg.order) {
-          upsertOrder(msg.order);
-        }
-      } catch (e) {
-        console.error("Lỗi parse WS message:", e);
-      }
+    const loadOrders = () => {
+      fetch(`${API_BASE}/api/orders`)
+        .then((res) => res.json())
+        .then((data) => {
+          if (Array.isArray(data)) setOrders(data);
+        })
+        .catch((err) => console.error("Lỗi tải danh sách đơn:", err));
     };
 
-    return () => ws.close();
+    const connect = () => {
+      ws = new WebSocket(WS_URL);
+
+      ws.onopen = () => {
+        setWsConnected(true);
+        loadOrders(); // tải lại để bù các đơn bị lỡ lúc mất kết nối
+      };
+
+      ws.onclose = () => {
+        setWsConnected(false);
+        if (!closedByUs) retryTimer = setTimeout(connect, 3000); // tự nối lại sau 3s
+      };
+
+      ws.onerror = () => setWsConnected(false);
+
+      ws.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          if (msg.order) {
+            upsertOrder(msg.order);
+          }
+        } catch (e) {
+          console.error("Lỗi parse WS message:", e);
+        }
+      };
+    };
+
+    connect();
+
+    return () => {
+      closedByUs = true;
+      clearTimeout(retryTimer);
+      if (ws) ws.close();
+    };
   }, []);
 
   const handleUpdateStatus = async (orderId, nextStatus) => {
@@ -143,10 +166,7 @@ export default function KioskDashboard() {
         {order.items?.map((item) => {
           const custom = item.customization || {};
           const toppings = custom.toppings?.map((t) => t.name).join(", ");
-          const isBakery =
-            item.size?.toLowerCase() === "standard" ||
-            (String(custom.ice).startsWith("0") &&
-              String(custom.sugar).startsWith("0"));
+          const isBakery = item.size?.toLowerCase() === "standard";
 
           return (
             <li
